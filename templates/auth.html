@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>{{ "Create account" if mode == "register" else "Sign in" }} · Timetable</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='timetable-logo.png', v=2) }}">
+  <link rel="shortcut icon" type="image/x-icon" href="{{ url_for('static', filename='timetable-favicon.ico', v=2) }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='timetable-logo.png', v=2) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='theme.js') }}" defer></script>
+</head>
+<body>
+  <main class="page-shell auth-shell">
+    <header class="page-header">
+      <a class="auth-brand" href="{{ url_for('login') }}">
+        <img class="brand-logo" src="{{ url_for('static', filename='timetable-logo.png') }}" alt="" aria-hidden="true">
+        <span class="auth-brand-copy">
+          <span class="eyebrow">Schedule workspace</span>
+          <span class="auth-brand-title">Timetable <span>planner</span></span>
+        </span>
+      </a>
+      <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-label="Dark mode" aria-checked="false">
+        <span class="theme-toggle-label">Dark mode</span>
+        <span class="theme-toggle-track" aria-hidden="true">
+          <span class="theme-toggle-knob"><span class="theme-toggle-icon">☾</span></span>
+        </span>
+      </button>
+    </header>
+
+    <section class="panel auth-panel" aria-labelledby="auth-heading">
+      <p class="eyebrow">{{ "Join your timetable workspace" if mode == "register" else "Welcome back" }}</p>
+      <h1 id="auth-heading">{{ "Create an account" if mode == "register" else "Sign in" }}</h1>
+      <p class="auth-description">
+        {% if mode == "register" %}
+          Teachers create schedules and share enrollment codes. Students join the class linked to their teacher's code.
+        {% else %}
+          Sign in to manage your class schedule or view the timetable for your assigned class.
+        {% endif %}
+      </p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <ul class="flash-list" role="status" aria-live="polite">
+            {% for category, message in messages %}
+              <li class="flash-message {{ 'flash-error' if category == 'error' else 'flash-success' }}">{{ message }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      {% endwith %}
+
+      <form class="auth-form" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="field">
+          <span>Name / username</span>
+          <input name="username" autocomplete="username" minlength="2" maxlength="60" required autofocus
+                 value="{{ request.form.get('username', '') }}" placeholder="e.g. Hariharan S.">
+        </label>
+        {% if mode == "register" %}
+          <label class="field">
+            <span>Account type</span>
+            <select name="role" required>
+              <option value="">Choose your role</option>
+              <option value="teacher" {{ 'selected' if request.form.get('role') == 'teacher' }}>Teacher</option>
+              <option value="student" {{ 'selected' if request.form.get('role') == 'student' }}>Student</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Class access code <span class="field-hint">(students only · 16 characters)</span></span>
+            <input name="class_code" maxlength="16" value="{{ request.form.get('class_code', '') }}"
+                   placeholder="Copy the code from your teacher's dashboard">
+          </label>
+        {% endif %}
+        <label class="field">
+          <span>Password</span>
+          <input name="password" type="password" autocomplete="{{ 'new-password' if mode == 'register' else 'current-password' }}"
+                 minlength="{{ 8 if mode == 'register' else 1 }}" required placeholder="Password">
+        </label>
+        {% if mode == "register" %}
+          <label class="field">
+            <span>Confirm password</span>
+            <input name="confirm_password" type="password" autocomplete="new-password" minlength="8" required
+                   placeholder="Enter your password again">
+          </label>
+        {% endif %}
+        <button class="button button-primary auth-submit" type="submit">
+          {{ "Create account" if mode == "register" else "Sign in" }}
+        </button>
+      </form>
+
+      <p class="auth-switch">
+        {% if mode == "register" %}
+          Already registered? <a href="{{ url_for('login') }}">Sign in</a>
+        {% else %}
+          New to the timetable? <a href="{{ url_for('register') }}">Create an account</a>
+        {% endif %}
+      </p>
+    </section>
+    <footer class="page-footer">Timetable workspace <span aria-hidden="true">·</span> Teacher-managed schedules</footer>
+  </main>
+</body>
+</html>

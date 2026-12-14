@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>Automatic Timetable Conflict Detector</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='timetable-logo.png', v=2) }}">
+  <link rel="shortcut icon" type="image/x-icon" href="{{ url_for('static', filename='timetable-favicon.ico', v=2) }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='timetable-logo.png', v=2) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='theme.js') }}" defer></script>
+</head>
+<body>
+  <main class="page-shell">
+    <header class="page-header">
+      <div>
+        <div class="title-lockup">
+          <img class="brand-logo" src="{{ url_for('static', filename='timetable-logo.png') }}" alt="" aria-hidden="true">
+          <div>
+            <p class="eyebrow">Schedule workspace</p>
+            <h1>Timetable <span>conflict detector</span></h1>
+          </div>
+        </div>
+        <p class="intro">
+          {% if current_user.role == "teacher" %}
+            Create class schedules and spot overlaps before they become a problem.
+          {% else %}
+            View the timetable shared with your class.
+          {% endif %}
+        </p>
+      </div>
+      <div class="header-tools">
+        <button class="theme-toggle" id="theme-toggle" type="button" role="switch" aria-label="Dark mode" aria-checked="false">
+          <span class="theme-toggle-label">Dark mode</span>
+          <span class="theme-toggle-track" aria-hidden="true">
+            <span class="theme-toggle-knob"><span class="theme-toggle-icon">☾</span></span>
+          </span>
+        </button>
+        <div class="account-chip">
+          <strong>{{ current_user.username }}</strong>
+          <span>{{ current_user.role }}{% if current_user.role == "student" %} · {{ current_user.class_name }}{% endif %}</span>
+        </div>
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="button button-secondary logout-button" type="submit">Sign out</button>
+        </form>
+      </div>
+    </header>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <ul class="flash-list dashboard-flashes" role="status" aria-live="polite">
+          {% for category, message in messages %}
+            <li class="flash-message {{ 'flash-error' if category == 'error' else 'flash-success' }}">{{ message }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    {% endwith %}
+
+    <section class="summary-grid" aria-label="Schedule summary">
+      <article class="summary-card">
+        <span class="summary-icon" aria-hidden="true">▦</span>
+        <div>
+          <p class="summary-label">Classes in this view</p>
+          <p class="summary-value">{{ rows|length }}</p>
+        </div>
+      </article>
+      <article class="summary-card {{ 'summary-alert' if results }}">
+        <span class="summary-icon" aria-hidden="true">!</span>
+        <div>
+          <p class="summary-label">Conflicts found</p>
+          <p class="summary-value">{{ results|length }}</p>
+        </div>
+      </article>
+      <div class="summary-note">
+        <span class="status-dot {{ 'status-warning' if results }}" aria-hidden="true"></span>
+        <span>{{ "Review the conflicts below" if results else "Your schedule is looking clear" }}</span>
+      </div>
+    </section>
+
+    {% if current_user.role == "teacher" %}
+    <section class="panel form-panel" aria-labelledby="add-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Build your schedule</p>
+          <h2 id="add-heading">Add a class</h2>
+        </div>
+        <span class="section-step">01</span>
+      </div>
+      <form class="class-form" method="post" action="{{ url_for('add') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="field">
+          <span>Day</span>
+          <select name="day">{% for d in days %}<option>{{ d }}</option>{% endfor %}</select>
+        </label>
+        <label class="field">
+          <span>Start time</span>
+          <input name="start" type="time" value="09:00" required>
+        </label>
+        <label class="field">
+          <span>End time</span>
+          <input name="end" type="time" value="10:00" required>
+        </label>
+        <label class="field">
+          <span>Subject</span>
+          <input name="subject" maxlength="100" placeholder="e.g. Mathematics" required>
+        </label>
+        <label class="field">
+          <span>Faculty</span>
+          <input name="faculty" maxlength="100" placeholder="e.g. A. Kumar" required>
+        </label>
+        <label class="field">
+          <span>Room</span>
+          <input name="room" maxlength="100" placeholder="e.g. R101" required>
+        </label>
+        <label class="field">
+          <span>Class or section</span>
+          <input name="cls" maxlength="100" placeholder="e.g. MCA A" required>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="button button-primary"><span aria-hidden="true">＋</span> Add class</button>
+          <button class="button button-secondary" formaction="{{ url_for('sample') }}" formnovalidate
+                  onclick="return confirm('Replace your current timetable with the sample schedule?')">Load sample schedule</button>
+        </div>
+      </form>
+      {% if class_groups %}
+      <div class="class-group-list">
+        <p class="eyebrow">Student enrollment codes</p>
+        <p class="class-group-help">Share a code with students so they join only the section you manage.</p>
+        <div class="class-group-grid">
+          {% for group in class_groups %}
+          <div class="class-group-card">
+            <strong>{{ group.class_name }}</strong>
+            <code>{{ group.invite_code }}</code>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </section>
+    {% else %}
+    <section class="panel student-note">
+      <span class="summary-icon" aria-hidden="true">✓</span>
+      <div>
+        <strong>Read-only student view</strong>
+        <p>Your teacher controls this timetable. Contact them if your assigned class or schedule needs to change.</p>
+      </div>
+    </section>
+    {% endif %}
+
+    <p class="notice" role="status" aria-live="polite">
+      <span class="notice-icon" aria-hidden="true">i</span>
+      <span>{{ rows|length }} class(es) in this view · {{ results|length }} conflict(s) detected.</span>
+    </p>
+
+    <section class="panel schedule-panel" aria-labelledby="schedule-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Weekly overview</p>
+          <h2 id="schedule-heading">{{ "Your teaching timetable" if current_user.role == "teacher" else "Timetable for " ~ current_user.class_name }}</h2>
+        </div>
+        <span class="count-pill">{{ rows|length }} {{ "class" if rows|length == 1 else "classes" }}</span>
+      </div>
+
+      <form class="schedule-filters" method="get" action="{{ url_for('home') }}">
+        <label class="field filter-search">
+          <span>Search timetable</span>
+          <input type="search" name="q" value="{{ query }}" placeholder="Subject, faculty, room, class...">
+        </label>
+        <label class="field filter-day">
+          <span>Filter by day</span>
+          <select name="day">
+            <option value="">All days</option>
+            {% for d in days %}<option value="{{ d }}" {{ "selected" if selected_day == d }}>{{ d }}</option>{% endfor %}
+          </select>
+        </label>
+        <button class="button button-primary" type="submit">Apply filters</button>
+        {% if query or selected_day %}
+          <a class="button button-secondary" href="{{ url_for('home') }}">Clear</a>
+        {% endif %}
+        <a class="button button-secondary export-button"
+           href="{{ url_for('export_schedule', q=query, day=selected_day) }}">Download CSV</a>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              <th scope="col">Time</th>
+              <th scope="col">Subject</th>
+              {% if current_user.role == "student" %}<th scope="col">Teacher</th>{% endif %}
+              <th scope="col">Faculty</th>
+              <th scope="col">Room</th>
+              <th scope="col">Class</th>
+              {% if current_user.role == "teacher" %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in rows %}
+            <tr class="{{ 'row-conflict' if c.id in bad }}">
+              <td><span class="day-label">{{ c.day }}</span></td>
+              <td class="time-cell">{{ c.start|clock }}–{{ c.end|clock }}</td>
+              <td class="subject-cell">{{ c.subject }}{% if c.id in bad %}<span class="conflict-tag">Conflict</span>{% endif %}</td>
+              {% if current_user.role == "student" %}<td>{{ c.teacher_name }}</td>{% endif %}
+              <td>{{ c.faculty }}</td>
+              <td><span class="detail-chip">{{ c.room }}</span></td>
+              <td><span class="detail-chip">{{ c.cls }}</span></td>
+              {% if current_user.role == "teacher" %}
+              <td>
+                <form method="post" action="{{ url_for('delete', class_id=c.id) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <button class="button button-delete" type="submit" aria-label="Delete {{ c.subject }} on {{ c.day }}">Delete</button>
+                </form>
+              </td>
+              {% endif %}
+            </tr>
+            {% else %}
+            <tr>
+              <td class="empty-state" colspan="7">
+                <span class="empty-icon" aria-hidden="true">▦</span>
+                <strong>No classes found</strong>
+                <span>
+                  {% if current_user.role == "teacher" %}
+                    Add a class above or adjust your filters.
+                  {% else %}
+                    Your teacher has not added classes for this section yet.
+                  {% endif %}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel conflicts-panel" aria-labelledby="conflicts-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Schedule health</p>
+          <h2 id="conflicts-heading">Conflict check</h2>
+        </div>
+        <span class="count-pill {{ 'count-pill-alert' if results }}">{{ results|length }} found</span>
+      </div>
+      {% if results %}
+      <ul class="conflict-list">
+        {% for a, b, why, slot in results %}
+        <li class="conflict-item">
+          <span class="conflict-symbol" aria-hidden="true">!</span>
+          <div class="conflict-copy">
+            <p><strong>{{ a.day }}:</strong> {{ a.subject }} and {{ b.subject }} share the same {{ why|join(", ") }}.</p>
+            <span class="suggestion">
+              {% if slot is none %}No free slot found that day.{% else %}Suggestion: move {{ b.subject }} to {{ slot|clock }}.{% endif %}
+            </span>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="clear-state">
+        <span class="clear-icon" aria-hidden="true">✓</span>
+        <div>
+          <strong>No conflicts detected</strong>
+          <p>Classes are not overlapping for the same faculty, room, or class.</p>
+        </div>
+      </div>
+      {% endif %}
+    </section>
+    <footer class="page-footer">Timetable workspace <span aria-hidden="true">·</span> Changes are checked automatically</footer>
+  </main>
+</body>
+</html>
